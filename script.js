@@ -3,6 +3,9 @@ const menu  = document.getElementById('menu');
 
 botao.addEventListener('click', () => {
   menu.classList.toggle('aberto');
+  if (menu.classList.contains('aberto')) {
+    mostrarRankingServidor();
+  }
 });
 
 /* ===== jogo ===== */
@@ -16,7 +19,7 @@ let fim = false;
 let penalizadas = []; // pecas do jogador atual que podem vir a ser sopradas
 let sopraveis   = []; // pecas do adversario que podem ser sopradas agora
 let historico = {};
-let ranking = {};
+let ranking = JSON.parse(localStorage.getItem('ranking-ia')) || {};
 let contraIA = false;
 let dificuldade = 'facil';
 const REPETICOES = 2;
@@ -191,11 +194,22 @@ function novoJogo() {
 
 document.getElementById('novo-jogo').addEventListener('click', () => {
   if (!fim && contraIA && vez === COR_IA) return; // espera a ia acabar
-  novoJogo();
+  if (online) {
+    estadoEl.textContent = 'Já estás num jogo online. Desiste primeiro.';
+    return;
+  }
+  const adversario = document.querySelector('input[name="adversario"]:checked').value;
+  if (adversario === 'online')
+    comecarOnline();
+  else
+    novoJogo();
 });
-novoJogo();
 document.getElementById('desistir').addEventListener('click', () => {
   if (fim) return;
+  if (online) {
+    servidor.leave(nick, password, jogo)
+    return;
+  }
   if (contraIA && vez === COR_IA) return;
   terminar('As ' + nomeCor(vez) + ' desistiram. Ganharam as ' + nomeCor(outraCor(vez)) + '!', outraCor(vez));
 });
@@ -206,6 +220,12 @@ function mostrarPerguntaEmpate(quemPropoe) {
 }
 document.getElementById('empate').addEventListener('click', () => {
   if (fim) return;
+  if (online) {
+    servidor.draw(nick, password, jogo)
+      .then(() => estadoEl.textContent = 'Propuseste empate. À espera da resposta...')
+      .catch(erro => estadoEl.textContent = 'Erro ao propor empate: ' + erro.message);
+    return;
+  }
   if (contraIA) {
     estadoEl.textContent = 'A IA recusou o empate.';
     return;
@@ -213,6 +233,12 @@ document.getElementById('empate').addEventListener('click', () => {
   mostrarPerguntaEmpate(vez);
 });
 document.getElementById('aceitar-empate').addEventListener('click', () => {
+  perguntaEl.hidden = true;
+  if (online) {
+    servidor.draw(nick, password, jogo)
+      .catch(erro => estadoEl.textContent = 'Erro ao aceitar empate: ' + erro.message);
+    return;
+  }
   terminar('Empate por acordo.', 'empate');
 });
 document.getElementById('recusar-empate').addEventListener('click', () => {
@@ -244,8 +270,8 @@ function terminar(mensagem, vencedor) {
 /* ===== funcoes para tabela ===== */
 
 function jogador(cor) {
-  if (contraIA && cor === COR_IA) return 'IA ' + dificuldade;
-  return (cor === 'B') ? 'Brancas' : 'Pretas';
+  if (cor === COR_IA) return 'IA ' + dificuldade;
+  return (nick !== null) ? nick : 'Jogador';
 }
 
 // soma 1 a um campo de um jogador; cria o jogador se ainda não existir
@@ -264,6 +290,7 @@ function guardarResultado(vencedor) {
     somar(jogador(vencedor), 'vitorias');
     somar(jogador(outraCor(vencedor)), 'derrotas');
   }
+  localStorage.setItem('ranking-ia', JSON.stringify(ranking));
   mostrarRanking();
 }
 
@@ -375,6 +402,12 @@ tabEl.addEventListener('click', (evento) => { // um eventlistener para todo tabu
   const l = Number(casa.dataset.l);
   const c = Number(casa.dataset.c);
 
+  if (online) {
+    servidor.notify(nick, password, jogo, { row: l, column: c })
+      .catch(erro => estadoEl.textContent = 'Jogada inválida: ' + erro.message);
+    return;
+  }
+
   if (!emCaptura && sopraveis.some(p => p.l === l && p.c === c)) {
     tab[l][c] = null; // retira a peca
     sopraveis = []; // soh se sopra uma
@@ -428,3 +461,162 @@ tabEl.addEventListener('click', (evento) => { // um eventlistener para todo tabu
 });
 
 /* ===== fim dos cliques no tabuleiro ===== */
+
+/* ===== implementa login ===== */
+
+let nick = null;      // utilizador autenticado (null = sem sessão)
+let password = null;
+
+const loginEl  = document.getElementById('login');
+const sessaoEl = document.getElementById('sessao');
+
+loginEl.addEventListener('submit', (evento) => {
+  evento.preventDefault();   // nao deixa o formulario recarregar a pagina
+  const nickEscrito     = document.getElementById('nick').value;
+  const passwordEscrita = document.getElementById('password').value;
+
+  servidor.register(nickEscrito, passwordEscrita)
+    .then(() => {
+      nick = nickEscrito;
+      password = passwordEscrita;
+      document.getElementById('nome-utilizador').textContent = nick;
+      loginEl.hidden = true;
+      sessaoEl.hidden = false;
+      estadoEl.textContent = 'Sessão iniciada como ' + nick;
+    })
+    .catch(erro => {
+      estadoEl.textContent = 'Erro no login: ' + erro.message;
+    });
+});
+
+document.getElementById('sair').addEventListener('click', () => {
+  if (online) servidor.leave(nick, password, jogo);
+  nick = null;
+  password = null;
+  loginEl.reset();          // limpa os campos do formulário
+  sessaoEl.hidden = true;
+  loginEl.hidden = false;
+  estadoEl.textContent = 'Sessão terminada';
+});
+
+/* ===== fim implementa login ===== */
+
+/* ===== classificacoees do servidor ===== */
+
+const tabelaServidorEl = document.getElementById('tabela-ranking-servidor');
+
+function mostrarRankingServidor() {
+  servidor.ranking()
+    .then(resposta => {
+      if (resposta.ranking.length === 0) {
+        tabelaServidorEl.innerHTML = '<tr><td colspan="3">Ainda não há jogos</td></tr>';
+        return;
+      }
+      tabelaServidorEl.innerHTML = ''; // limpa a tabela
+      for (const r of resposta.ranking) {
+        const linha = document.createElement('tr');
+        for (const texto of [r.nick, r.victories, r.games]) {
+          const celula = document.createElement('td');
+          celula.textContent = texto;
+          linha.appendChild(celula);
+        }
+        tabelaServidorEl.appendChild(linha);
+      }
+    })
+    .catch(erro => {
+      estadoEl.textContent = 'Erro ao obter classificações: ' + erro.message;
+    });
+}
+
+/* ===== fim das classificacoees do servidor ===== */
+
+/* ===== jogo online ===== */
+
+let online = false;   // true durante um jogo online
+let jogo = null;      // identificador do jogo (game) dado pelo join
+let fonte = null;     // EventSource do update
+
+function comecarOnline() {
+  if (nick === null) {
+    estadoEl.textContent = 'Faz login para jogar online';
+    return;
+  }
+  servidor.join(nick, password)
+    .then(resposta => {
+      online = true;
+      contraIA = false;
+      fim = false;
+      jogo = resposta.game;
+      estadoEl.textContent = 'À espera de adversário...';
+      fonte = servidor.update(nick, jogo, receberUpdate);
+    })
+    .catch(erro => {
+      estadoEl.textContent = 'Erro ao entrar no jogo: ' + erro.message;
+    });
+}
+
+// converte a cor do servidor para a letra usada no tabuleiro local
+function converterCor(cor) {
+  if (cor === 'Blue') return 'B';
+  if (cor === 'Red')  return 'P';
+  return null;
+}
+
+// chamada sempre que chega uma mensagem do update
+let minhaCor = null;  // 'Blue' ou 'Red' (a minha cor no jogo online)
+
+// chamada sempre que chega uma mensagem do update
+function receberUpdate(mensagem) {
+  if ('players' in mensagem) {
+    minhaCor = mensagem.players[nick];
+  }
+  if ('pieces' in mensagem) {
+    tab = mensagem.pieces.map(linha => linha.map(converterCor));
+    selecionada = null;
+    sopraveis = [];
+    desenhar();
+  }
+  if ('selected' in mensagem) {
+    for (const p of mensagem.selected) {
+      casas[p.row][p.column].classList.add('selecionada');
+    }
+  }
+  if ('turn' in mensagem) {
+    const cor = (minhaCor === 'Blue') ? 'brancas' : 'pretas';
+    if (mensagem.turn !== nick)
+      estadoEl.textContent = 'Vez de ' + mensagem.turn;
+    else if ('selected' in mensagem && mensagem.selected.length > 0) {
+      const p = mensagem.selected[0];
+      if (tab[p.row][p.column] !== converterCor(minhaCor))
+        estadoEl.textContent = 'Peça a soprar escolhida. Agora escolhe a tua peça e joga.';
+      else
+        estadoEl.textContent = 'Continua a jogada. Numa captura, clica outra vez na última casa para terminar.';
+    }
+  if ('acceptedDraw' in mensagem && !mensagem.acceptedDraw.includes(nick)) {
+    textoEmpateEl.textContent = mensagem.acceptedDraw[0] + ' propõe empate. Aceitas?';
+    perguntaEl.hidden = false;
+  }
+  if ('winner' in mensagem) {
+    terminarOnline(mensagem.winner, 'acceptedDraw' in mensagem);
+  }
+}
+
+function terminarOnline(vencedor, porAcordo) {
+  fonte.close();      // fechar o EventSource no fim de cada jogo
+  fonte = null;
+  online = false;
+  jogo = null;
+  fim = true;
+  perguntaEl.hidden = true;
+  if (vencedor === null && porAcordo)
+    estadoEl.textContent = 'Empate por acordo!';
+  else if (vencedor === null)
+    estadoEl.textContent = 'O jogo terminou sem vencedor';
+  else if (vencedor === nick)
+    estadoEl.textContent = 'Ganhaste!';
+  else
+    estadoEl.textContent = 'Ganhou ' + vencedor;
+  mostrarRankingServidor();   // o ranking mudou
+}
+}
+/* ===== fim  implementacao jogo online ===== */

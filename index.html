@@ -13,11 +13,16 @@
     <header class="cabecalho">
         <h1 class="titulo">Alquerque</h1>
 
-        <form class="login">
-            <input type="text" placeholder="Utilizador">
-            <input type="password" placeholder="Password">
+        <form class="login" id="login">
+            <input type="text" id="nick" placeholder="Utilizador" required>
+            <input type="password" id="password" placeholder="Password" required>
             <button type="submit">Entrar</button>
         </form>
+
+        <div class="sessao" id="sessao" hidden>
+            <span id="nome-utilizador"></span>
+            <button id="sair">Sair</button>
+        </div>
 
         <button class="hamburguer" aria-label="Abrir menu">
             <span></span>
@@ -29,22 +34,30 @@
     <nav class="menu" id="menu">
         <ul>
             <li>Regras
-            <p>Cada jogador move uma peça por vez para um ponto vazio ligado por uma linha, para a frente ou para os lados. Não se pode recuar para o próprio campo.</p>
-
-<p>Para capturar, salta-se sobre uma peça adversária vizinha para o ponto vazio logo a seguir. Depois de capturar, podes continuar a capturar com a mesma peça (sem passar duas vezes no mesmo ponto) ou terminar a jogada clicando outra vez na peça.</p>
-
-<p>Regra do sopro: se podias capturar e não o fizeste (ou paraste uma captura múltipla que podia continuar), o adversário pode "soprar" (retirar) essa peça. Soprar não gasta a jogada, mas tem de ser feito logo no turno seguinte, antes da jogada.</p>
-
-<p>Perde quem ficar sem peças ou sem jogadas válidas na sua vez. É empate se a mesma posição (peças nos mesmos sítios e mesma vez de jogar) se repetir 3 vezes, ou, contra outro jogador, se os dois aceitarem empatar ("Propor empate").</p>
-
-<p>O computador joga com as pretas</p>
+                <ul class="regras">
+                    <li><b>Mover:</b> uma peça anda para um ponto vazio vizinho, ligado por uma linha, para a frente ou para os lados. Nunca para trás.</li>
+                    <li><b>Capturar:</b> salta-se por cima de uma peça adversária vizinha para o ponto vazio a seguir, em qualquer direção (também para trás). A peça saltada sai do tabuleiro.</li>
+                    <li><b>Capturas múltiplas:</b> depois de capturar, a mesma peça pode continuar, sem passar duas vezes no mesmo ponto. Para terminar, clica outra vez na peça.</li>
+                    <li><b>Sopro:</b> capturar é obrigatório. Se o adversário podia capturar e não o fez, no início da tua jogada podes clicar nessa peça (marcada a vermelho) para a retirar.</li>
+                    <li><b>Fim:</b> perde quem ficar sem peças ou sem jogadas. Há empate se os dois o aceitarem ou, nos jogos locais, se a mesma posição se repetir.</li>
+                    <li>Contra o computador jogas com as brancas. Online, tens 2 minutos para cada jogada.</li>
+                </ul>
             </li>
             <li>Classificações
+                <h2>Contra o computador</h2>
                 <table class="ranking">
                     <thead>
                         <tr><th>Jogador</th><th>V</th><th>D</th><th>E</th></tr>
                     </thead>
                     <tbody id="tabela-ranking"></tbody>
+                </table>
+
+                <h2>Online (grupo 38)</h2>
+                <table class="ranking">
+                    <thead>
+                        <tr><th>Jogador</th><th>Vitórias</th><th>Jogos</th></tr>
+                    </thead>
+                    <tbody id="tabela-ranking-servidor"></tbody>
                 </table>
             </li>
         </ul>
@@ -54,8 +67,8 @@
         <div class="opcoes">
             <fieldset>
                 <legend>Adversário</legend>
-                <label><input type="radio" name="adversario" value="humano" checked> Humano</label>
-                <label><input type="radio" name="adversario" value="ia"> IA</label>
+                <label><input type="radio" name="adversario" value="online"> Online</label>
+                <label><input type="radio" name="adversario" value="ia" checked> IA</label>
             </fieldset>
 
             <fieldset>
@@ -90,6 +103,7 @@
         </div>
     </main>
     <script src="ia.js"></script>
+    <script src="servidor.js"></script>
     <script src="script.js"></script>
 </body>
 </html>
